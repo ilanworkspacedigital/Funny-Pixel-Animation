@@ -3,122 +3,328 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Support My Art</title>
+<title>Vote for Your Favorite NFT</title>
 <style>
-  :root { --bg:#14121f; --fg:#f4f1de; }
+  :root { --bg:#14121f; --panel:#1f1d33; --fg:#f4f1de; --accent:#ffd23f; --good:#2ecc71; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body {
-    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-    background:var(--bg); padding:12px; user-select:none;
+    margin:0; min-height:100vh; background:var(--bg); color:var(--fg);
+    font-family:"Trebuchet MS", Verdana, Arial, sans-serif; padding:24px 14px 40px;
   }
-  .stage { position:relative; width:min(98vw, 960px); aspect-ratio:16/9; cursor:pointer; overflow:hidden;
-    border:4px solid var(--fg); border-radius:6px; background:#2b2d42; }
-  canvas { width:100%; height:100%; display:block; image-rendering:pixelated; image-rendering:crisp-edges; }
-
-  .center { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; }
-  .font { font-family:"Arial Black", Impact, "Helvetica Neue", Arial, sans-serif; font-weight:900; line-height:1.15; text-align:center; }
-
-  /* bait button */
-  #btn {
-    background:#ffd23f; color:#111; padding:.5em 1em;
-    font-size:min(5.4vw, 52px);
-    border:.14em solid #fff; outline:.14em solid #000;
-    box-shadow:.2em .2em 0 .1em #000;
-    animation:pulse 1s steps(2) infinite;
+  .wrap { max-width:940px; margin:0 auto; text-align:center; }
+  h1 {
+    margin:0 0 8px; font-family:"Arial Black", Impact, Arial, sans-serif; font-weight:900;
+    font-size:clamp(24px, 5.4vw, 46px); color:var(--accent); letter-spacing:.02em;
+    text-shadow:0 4px 0 #000;
   }
-  @keyframes pulse { 0%{transform:scale(1)} 100%{transform:scale(1.05)} }
+  .sub { margin:0 auto 26px; max-width:620px; font-size:clamp(15px,2.4vw,19px); line-height:1.45; color:#d9d6f5; }
 
-  /* hacked text */
-  #hacked { display:none; font-size:min(9vw, 86px); letter-spacing:.04em; white-space:nowrap; color:#00ff66; }
-  .glitch { text-shadow:-.05em 0 #ff0044, .05em 0 #00e5ff, 0 .06em 0 #000; }
-  .on-hacked #btn { display:none; }
-  .on-hacked #hacked { display:block; }
+  .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; }
+  @media (max-width:720px){ .grid { grid-template-columns:1fr; } }
+
+  .card {
+    background:var(--panel); border:4px solid #3a3860; border-radius:10px; padding:14px;
+    cursor:pointer; transition:transform .12s, border-color .12s; position:relative;
+  }
+  .card:hover { transform:translateY(-3px); border-color:#6b68b8; }
+  .card.selected { border-color:var(--accent); box-shadow:0 0 0 4px rgba(255,210,63,.25); }
+  .card canvas {
+    width:100%; aspect-ratio:1/1; display:block; border:3px solid #000; border-radius:6px;
+    image-rendering:pixelated; image-rendering:crisp-edges; background:#000;
+  }
+  .card h2 { margin:12px 0 4px; font-size:20px; }
+  .card p { margin:0; font-size:14px; color:#b9b6e0; }
+  .tag { position:absolute; top:6px; left:6px; z-index:2; font-size:12px; font-weight:900; padding:3px 8px; border-radius:4px; border:2px solid #000; color:#111; }
+  .tag.rare{background:#4cc9f0} .tag.epic{background:#c77dff} .tag.legend{background:#ffd23f}
+  .price { margin-top:8px; font-weight:900; color:#ffd23f; font-size:16px; }
+  .tick {
+    position:absolute; top:6px; right:6px; width:34px; height:34px; border-radius:50%;
+    background:var(--accent); color:#111; font-weight:900; font-size:22px; line-height:34px;
+    display:none; border:3px solid #000;
+  }
+  .card.selected .tick { display:block; }
+
+  #submit {
+    margin-top:26px; font:inherit; font-weight:900; font-size:clamp(18px,3.4vw,24px);
+    padding:14px 34px; background:var(--good); color:#06240f; cursor:pointer;
+    border:4px solid #fff; outline:4px solid #000; border-radius:6px; box-shadow:0 6px 0 #000;
+  }
+  #submit:disabled { background:#555; color:#999; border-color:#888; cursor:not-allowed; box-shadow:none; }
+  #submit:not(:disabled):active { transform:translateY(3px); box-shadow:0 3px 0 #000; }
+  .hint { margin-top:12px; min-height:22px; font-size:14px; color:#b9b6e0; }
+
+  /* progress "submitting" bar */
+  #sending { display:none; margin:22px auto 0; max-width:420px; }
+  #sending .bar { height:18px; border:3px solid #fff; border-radius:4px; background:#000; overflow:hidden; }
+  #sending .fill { height:100%; width:0; background:var(--good); }
+  #sending span { display:block; margin-top:8px; font-size:14px; color:#b9b6e0; }
+
+  /* ---------- HACKED OVERLAY ---------- */
+  #hack { position:fixed; inset:0; background:#000; z-index:99; display:none; overflow:hidden; }
+  #rain { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #hackUI {
+    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:20px; text-align:center; gap:18px;
+  }
+  #hackTitle {
+    margin:0; font-family:"Arial Black", Impact, Arial, sans-serif; font-weight:900;
+    font-size:min(10vw, 96px); letter-spacing:.04em; color:#00ff66; white-space:nowrap;
+    text-shadow:-.05em 0 #ff0044, .05em 0 #00e5ff, 0 .06em 0 #000;
+  }
+  #log {
+    width:min(92vw, 640px); min-height:150px; text-align:left; background:rgba(0,0,0,.78);
+    border:2px solid #00ff66; border-radius:6px; padding:14px 16px;
+    font-family:"Courier New", monospace; font-weight:bold; font-size:clamp(13px, 2.6vw, 18px);
+    color:#00ff66; line-height:1.55;
+  }
+  #final { display:none; flex-direction:column; align-items:center; gap:14px; }
+  #final .big {
+    font-family:"Arial Black", Impact, Arial, sans-serif; font-weight:900;
+    font-size:clamp(20px, 4.4vw, 34px); color:#ffd23f; text-shadow:0 3px 0 #000;
+    background:rgba(0,0,0,.75); padding:8px 16px; border-radius:6px;
+  }
+  #again {
+    font:inherit; font-weight:900; font-size:clamp(16px,3vw,20px); padding:10px 26px; cursor:pointer;
+    background:#ffd23f; color:#111; border:4px solid #fff; outline:3px solid #000; border-radius:6px;
+  }
 </style>
 </head>
 <body>
-  <div class="stage" id="stage">
-    <canvas id="c" width="192" height="108"></canvas>
-    <div class="center">
-      <div id="btn" class="font">PLEASE CLICK HERE<br>TO SUPPORT MY ART</div>
-      <div id="hacked" class="font glitch">YOU GOT HACKED!</div>
+  <div class="wrap" id="page">
+    <h1>VOTE FOR YOUR FAVORITE NFT</h1>
+    <p class="sub">Limited edition pixel NFTs. Pick the one you want to mint before they sell out. Only 3 left!</p>
+
+    <div class="grid" id="grid">
+      <div class="card" data-name="Sunset Mountains" tabindex="0">
+        <div class="tick">&#10003;</div><span class="tag rare">RARE</span>
+        <canvas id="a1" width="32" height="32"></canvas>
+        <h2>Sunset Mountains #001</h2><p>Warm colors, peaceful vibes</p><div class="price">&#926; 0.5 ETH</div>
+      </div>
+      <div class="card" data-name="Pixel Cat" tabindex="0">
+        <div class="tick">&#10003;</div><span class="tag epic">EPIC</span>
+        <canvas id="a2" width="32" height="32"></canvas>
+        <h2>Pixel Cat #042</h2><p>Small, cute, very fluffy</p><div class="price">&#926; 1.2 ETH</div>
+      </div>
+      <div class="card" data-name="Rocket to the Moon" tabindex="0">
+        <div class="tick">&#10003;</div><span class="tag legend">LEGENDARY</span>
+        <canvas id="a3" width="32" height="32"></canvas>
+        <h2>Rocket to the Moon #999</h2><p>Big dreams, tiny rocket</p><div class="price">&#926; 9.9 ETH</div>
+      </div>
+    </div>
+
+    <button id="submit" disabled>VOTE &amp; MINT MY NFT</button>
+    <div class="hint" id="hint">Choose one NFT first</div>
+
+    <div id="sending">
+      <div class="bar"><div class="fill" id="fill"></div></div>
+      <span>Minting your NFT on the blockchain...</span>
+    </div>
+  </div>
+
+  <div id="hack">
+    <canvas id="rain"></canvas>
+    <div id="hackUI">
+      <h1 id="hackTitle">YOU GOT HACKED!</h1>
+      <div id="log"></div>
+      <div id="final">
+        <div class="big">Relax! This was just a prank. Nothing was taken.</div>
+        <div class="big" style="font-size:clamp(15px,3vw,22px);color:#fff">Your NFT is still 100% imaginary.</div>
+        <button id="again">VOTE AGAIN</button>
+      </div>
     </div>
   </div>
 
 <script>
-(() => {
-  const stage = document.getElementById('stage');
-  const cv = document.getElementById('c');
-  const hacked = document.getElementById('hacked');
-  const ctx = cv.getContext('2d');
-  const W = 192, H = 108;
+// ============ PIXEL ARTWORK ============
+function art(id, draw){
+  const c = document.getElementById(id), x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  const px = (a,b,w,h,col)=>{ x.fillStyle = col; x.fillRect(a,b,w,h); };
+  draw(px);
+}
 
-  let state = 'idle', tStart = performance.now();
+// 1) Sunset mountains
+art('a1', px => {
+  const sky = ['#2d1b69','#4a2380','#7b2d8e','#b83b8c','#e8556d','#ff7b54','#ff9d4d','#ffc15e'];
+  sky.forEach((c,i)=>px(0,i*3,32,3,c));
+  for (let yy=-6; yy<=6; yy++) for (let xx=-6; xx<=6; xx++)
+    if (xx*xx+yy*yy<=30) px(16+xx,20+yy,1,1,'#fff3b0');
+  // far mountains
+  for (let i=0;i<32;i++){ const h = 6 + Math.round(4*Math.abs(Math.sin(i*.35))); px(i,24-h+2,1,h,'#5a2a73'); }
+  // near mountains
+  for (let i=0;i<32;i++){ const h = 4 + Math.round(8*Math.abs(Math.sin(i*.22+1))); px(i,28-h+2,1,h+2,'#22123a'); }
+  px(0,28,32,4,'#150a28');
+  px(4,3,1,1,'#fff'); px(24,5,1,1,'#fff'); px(11,2,1,1,'#fff');
+});
 
-  // matrix-style falling pixels (only shown after the click)
-  const cols = [];
-  for (let x = 0; x < W; x += 3) cols.push({ x, y: Math.random()*-H, v: 0.8 + Math.random()*1.8, len: 8 + Math.floor(Math.random()*14) });
+// 2) Pixel cat
+art('a2', px => {
+  px(0,0,32,32,'#2ec4b6');
+  for (let i=0;i<32;i+=4) px(i,0,2,32,'#29b3a6');
+  px(7,8,4,6,'#ff9f1c'); px(21,8,4,6,'#ff9f1c');          // ears
+  px(8,9,2,4,'#ffb4a2'); px(22,9,2,4,'#ffb4a2');
+  px(6,13,20,15,'#ff9f1c');                               // head
+  px(7,28,18,1,'#ff9f1c');
+  px(8,14,3,2,'#ffbf69'); px(21,14,3,2,'#ffbf69');       // stripes
+  px(15,13,2,3,'#ffbf69');
+  px(9,17,5,5,'#fff'); px(18,17,5,5,'#fff');             // eyes
+  px(11,18,3,4,'#111'); px(20,18,3,4,'#111');
+  px(12,18,1,1,'#fff'); px(21,18,1,1,'#fff');
+  px(15,22,2,2,'#ff5d8f');                                // nose
+  px(14,24,1,1,'#7a3b00'); px(17,24,1,1,'#7a3b00'); px(15,25,2,1,'#7a3b00');
+  px(1,21,5,1,'#fff'); px(1,24,5,1,'#fff'); px(26,21,5,1,'#fff'); px(26,24,5,1,'#fff'); // whiskers
+});
 
-  function beep(freq, dur, when, type='square'){
-    try{
-      const A = window.AudioContext||window.webkitAudioContext; if(!A) return;
-      beep.ac = beep.ac || new A();
-      const ac = beep.ac, o = ac.createOscillator(), g = ac.createGain();
-      o.type = type; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.07, ac.currentTime+when);
-      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime+when+dur);
-      o.connect(g); g.connect(ac.destination);
-      o.start(ac.currentTime+when); o.stop(ac.currentTime+when+dur);
-    }catch(e){}
+// 3) Rocket to the moon
+art('a3', px => {
+  px(0,0,32,32,'#0b1035');
+  [[3,3],[9,8],[27,4],[22,12],[5,20],[28,24],[14,2],[18,27],[2,13]].forEach(([a,b])=>px(a,b,1,1,'#fff'));
+  for (let yy=-7; yy<=7; yy++) for (let xx=-7; xx<=7; xx++)
+    if (xx*xx+yy*yy<=49) px(24+xx,8+yy,1,1,'#d9d9e8');
+  px(21,6,3,3,'#b4b4c8'); px(26,10,2,2,'#b4b4c8'); px(23,12,2,2,'#b4b4c8');
+  // rocket
+  px(11,12,6,12,'#f2f2f2'); px(12,10,4,2,'#f2f2f2'); px(13,8,2,2,'#e63946');
+  px(12,10,4,1,'#e63946');
+  px(12,15,4,4,'#4cc9f0'); px(13,16,2,2,'#fff');
+  px(8,19,3,6,'#e63946'); px(17,19,3,6,'#e63946');
+  px(12,24,4,1,'#999');
+  px(12,25,4,3,'#ffd23f'); px(13,28,2,2,'#ff7b00');
+});
+
+// ============ VOTING LOGIC ============
+const cards = [...document.querySelectorAll('.card')];
+const submit = document.getElementById('submit');
+const hint = document.getElementById('hint');
+let picked = null;
+
+function pick(card){
+  cards.forEach(c=>c.classList.remove('selected'));
+  card.classList.add('selected');
+  picked = card.dataset.name;
+  submit.disabled = false;
+  hint.textContent = 'You picked: ' + picked;
+}
+cards.forEach(c=>{
+  c.addEventListener('click', ()=>pick(c));
+  c.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pick(c);} });
+});
+
+submit.addEventListener('click', ()=>{
+  if (!picked) return;
+  submit.disabled = true;
+  document.getElementById('sending').style.display = 'block';
+  const fill = document.getElementById('fill');
+  let p = 0;
+  const iv = setInterval(()=>{
+    p += 6 + Math.random()*10;
+    fill.style.width = Math.min(p,92) + '%';
+    if (p >= 92){ clearInterval(iv); setTimeout(startHack, 450); }
+  }, 120);
+});
+
+// ============ HACKED SCREEN ============
+const hackEl = document.getElementById('hack');
+const rain = document.getElementById('rain');
+const rctx = rain.getContext('2d');
+const title = document.getElementById('hackTitle');
+const logEl = document.getElementById('log');
+const finalEl = document.getElementById('final');
+let drops = [], rainOn = false, hackTimers = [];
+
+function sizeRain(){
+  rain.width = window.innerWidth; rain.height = window.innerHeight;
+  const cols = Math.ceil(rain.width/16);
+  drops = Array.from({length:cols}, ()=>Math.random()*-50);
+}
+window.addEventListener('resize', ()=>{ if(rainOn) sizeRain(); });
+
+function drawRain(){
+  if (!rainOn) return;
+  rctx.fillStyle = 'rgba(0,0,0,.12)'; rctx.fillRect(0,0,rain.width,rain.height);
+  rctx.font = '16px "Courier New", monospace';
+  drops.forEach((y,i)=>{
+    const ch = Math.random()<.5 ? '0' : '1';
+    rctx.fillStyle = '#00ff66'; rctx.fillText(ch, i*16, y*16);
+    if (y*16 > rain.height && Math.random()>.975) drops[i] = 0;
+    drops[i] += 1;
+  });
+  // glitch bars
+  if (Math.random()<.12){
+    rctx.fillStyle = Math.random()<.5 ? 'rgba(255,0,68,.45)' : 'rgba(0,229,255,.45)';
+    rctx.fillRect(0, Math.random()*rain.height, rain.width, 4+Math.random()*24);
   }
+  requestAnimationFrame(drawRain);
+}
 
-  function hack(){
-    state = 'hacked'; tStart = performance.now();
-    stage.classList.add('on-hacked');
-    for (const c of cols) c.y = Math.random()*-H;
-    beep(900,.08,0); beep(600,.08,.1); beep(900,.08,.2); beep(200,.5,.35,'sawtooth');
-  }
-  function onClick(){
-    if (state === 'idle' || performance.now() - tStart > 800) hack();
-  }
-  stage.addEventListener('pointerdown', onClick);
-  window.addEventListener('keydown', e => { if (e.code==='Space'||e.code==='Enter') onClick(); });
+function beep(freq, dur, when, type='square'){
+  try{
+    const A = window.AudioContext||window.webkitAudioContext; if(!A) return;
+    beep.ac = beep.ac || new A();
+    const ac = beep.ac, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.07, ac.currentTime+when);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime+when+dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(ac.currentTime+when); o.stop(ac.currentTime+when+dur);
+  }catch(e){}
+}
 
-  function drawIdle(){
-    ctx.fillStyle = '#2b2d42'; ctx.fillRect(0,0,W,H);
-  }
+function startHack(){
+  hackEl.style.display = 'block';
+  finalEl.style.display = 'none';
+  logEl.style.display = 'block';
+  logEl.innerHTML = '';
+  sizeRain(); rainOn = true; drawRain();
+  beep(900,.08,0); beep(600,.08,.1); beep(900,.08,.2); beep(200,.5,.35,'sawtooth');
 
-  function drawHacked(t, dt){
-    ctx.fillStyle = 'rgba(0,10,0,0.35)'; ctx.fillRect(0,0,W,H);
-    if (dt < 4){ ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H); }
-    for (const c of cols){
-      c.y += c.v;
-      if (c.y - c.len > H) { c.y = Math.random()*-30; c.v = 0.8 + Math.random()*1.8; }
-      for (let i = 0; i < c.len; i++){
-        const a = 1 - i / c.len;
-        ctx.fillStyle = i === 0 ? '#d6ffe0' : `rgba(0,255,100,${a.toFixed(2)})`;
-        ctx.fillRect(c.x, Math.round(c.y - i*2), 2, 2);
-      }
-    }
-    // random glitch bars
-    if (Math.random() < 0.15){
-      ctx.fillStyle = Math.random() < .5 ? 'rgba(255,0,68,.5)' : 'rgba(0,229,255,.5)';
-      ctx.fillRect(0, Math.random()*H, W, 2 + Math.random()*5);
-    }
-    // jitter the text
-    const jx = Math.random() < .25 ? (Math.random()-.5)*14 : 0;
-    const jy = Math.random() < .25 ? (Math.random()-.5)*6 : 0;
-    hacked.style.transform = `translate(${jx}px, ${jy}px)`;
-    hacked.style.color = Math.floor(dt/7)%2 ? '#00ff66' : '#ff2a2a';
-  }
+  // glitchy flashing title
+  let n = 0;
+  const flash = setInterval(()=>{
+    n++;
+    title.style.color = n%2 ? '#00ff66' : '#ff2a2a';
+    title.style.transform = Math.random()<.3 ? `translate(${(Math.random()-.5)*16}px,${(Math.random()-.5)*8}px)` : 'none';
+  }, 110);
+  hackTimers.push(flash);
 
-  function frame(now){
-    const t  = Math.floor(now/1000*60);
-    const dt = Math.floor((now - tStart)/1000*60);
-    if (state === 'idle') drawIdle(); else drawHacked(t, dt);
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-})();
+  // fake (and silly) terminal lines. Nothing real is accessed.
+  const lines = [
+    '> minting NFT: ' + picked + ' ... done',
+    '> scanning your wallet... found 0.0001 ETH. ouch.',
+    '> stealing your bored monkey... it was an ugly one',
+    '> sending your NFT to the moon... rocket launched',
+    '> gas fee: 999 ETH... lol',
+    '> ALL DONE. you are 100% rekt (just for fun).'
+  ];
+  lines.forEach((t,i)=>{
+    hackTimers.push(setTimeout(()=>{
+      logEl.innerHTML += t + '<br>';
+      beep(500+i*60,.05,0);
+    }, 900 + i*900));
+  });
+  hackTimers.push(setTimeout(()=>{
+    logEl.style.display = 'none';
+    finalEl.style.display = 'flex';
+    title.textContent = 'JUST KIDDING :)';
+    title.style.color = '#ffd23f';
+    clearInterval(flash);
+    title.style.transform = 'none';
+    beep(523,.12,0,'triangle'); beep(659,.12,.14,'triangle'); beep(784,.25,.28,'triangle');
+  }, 900 + lines.length*900 + 600));
+}
+
+document.getElementById('again').addEventListener('click', ()=>{
+  rainOn = false;
+  hackTimers.forEach(t=>{ clearTimeout(t); clearInterval(t); });
+  hackTimers = [];
+  hackEl.style.display = 'none';
+  title.textContent = 'YOU GOT HACKED!';
+  cards.forEach(c=>c.classList.remove('selected'));
+  picked = null; submit.disabled = true;
+  hint.textContent = 'Choose one NFT first';
+  document.getElementById('sending').style.display = 'none';
+  document.getElementById('fill').style.width = '0';
+  window.scrollTo(0,0);
+});
 </script>
 </body>
 </html>
