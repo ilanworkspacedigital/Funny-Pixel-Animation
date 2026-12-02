@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support My Art</title>
+<style>
+  :root { --bg:#14121f; --fg:#f4f1de; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+    background:var(--bg); padding:12px; user-select:none;
+  }
+  .stage { position:relative; width:min(98vw, 960px); aspect-ratio:16/9; cursor:pointer; overflow:hidden;
+    border:4px solid var(--fg); border-radius:6px; background:#2b2d42; }
+  canvas { width:100%; height:100%; display:block; image-rendering:pixelated; image-rendering:crisp-edges; }
+
+  .center { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+  .font { font-family:"Arial Black", Impact, "Helvetica Neue", Arial, sans-serif; font-weight:900; line-height:1.15; text-align:center; }
+
+  /* bait button */
+  #btn {
+    background:#ffd23f; color:#111; padding:.5em 1em;
+    font-size:min(5.4vw, 52px);
+    border:.14em solid #fff; outline:.14em solid #000;
+    box-shadow:.2em .2em 0 .1em #000;
+    animation:pulse 1s steps(2) infinite;
+  }
+  @keyframes pulse { 0%{transform:scale(1)} 100%{transform:scale(1.05)} }
+
+  /* hacked text */
+  #hacked { display:none; font-size:min(9vw, 86px); letter-spacing:.04em; white-space:nowrap; color:#00ff66; }
+  .glitch { text-shadow:-.05em 0 #ff0044, .05em 0 #00e5ff, 0 .06em 0 #000; }
+  .on-hacked #btn { display:none; }
+  .on-hacked #hacked { display:block; }
+</style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <canvas id="c" width="192" height="108"></canvas>
+    <div class="center">
+      <div id="btn" class="font">PLEASE CLICK HERE<br>TO SUPPORT MY ART</div>
+      <div id="hacked" class="font glitch">YOU GOT HACKED!</div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const cv = document.getElementById('c');
+  const hacked = document.getElementById('hacked');
+  const ctx = cv.getContext('2d');
+  const W = 192, H = 108;
+
+  let state = 'idle', tStart = performance.now();
+
+  // matrix-style falling pixels (only shown after the click)
+  const cols = [];
+  for (let x = 0; x < W; x += 3) cols.push({ x, y: Math.random()*-H, v: 0.8 + Math.random()*1.8, len: 8 + Math.floor(Math.random()*14) });
+
+  function beep(freq, dur, when, type='square'){
+    try{
+      const A = window.AudioContext||window.webkitAudioContext; if(!A) return;
+      beep.ac = beep.ac || new A();
+      const ac = beep.ac, o = ac.createOscillator(), g = ac.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.07, ac.currentTime+when);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime+when+dur);
+      o.connect(g); g.connect(ac.destination);
+      o.start(ac.currentTime+when); o.stop(ac.currentTime+when+dur);
+    }catch(e){}
+  }
+
+  function hack(){
+    state = 'hacked'; tStart = performance.now();
+    stage.classList.add('on-hacked');
+    for (const c of cols) c.y = Math.random()*-H;
+    beep(900,.08,0); beep(600,.08,.1); beep(900,.08,.2); beep(200,.5,.35,'sawtooth');
+  }
+  function onClick(){
+    if (state === 'idle' || performance.now() - tStart > 800) hack();
+  }
+  stage.addEventListener('pointerdown', onClick);
+  window.addEventListener('keydown', e => { if (e.code==='Space'||e.code==='Enter') onClick(); });
+
+  function drawIdle(){
+    ctx.fillStyle = '#2b2d42'; ctx.fillRect(0,0,W,H);
+  }
+
+  function drawHacked(t, dt){
+    ctx.fillStyle = 'rgba(0,10,0,0.35)'; ctx.fillRect(0,0,W,H);
+    if (dt < 4){ ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H); }
+    for (const c of cols){
+      c.y += c.v;
+      if (c.y - c.len > H) { c.y = Math.random()*-30; c.v = 0.8 + Math.random()*1.8; }
+      for (let i = 0; i < c.len; i++){
+        const a = 1 - i / c.len;
+        ctx.fillStyle = i === 0 ? '#d6ffe0' : `rgba(0,255,100,${a.toFixed(2)})`;
+        ctx.fillRect(c.x, Math.round(c.y - i*2), 2, 2);
+      }
+    }
+    // random glitch bars
+    if (Math.random() < 0.15){
+      ctx.fillStyle = Math.random() < .5 ? 'rgba(255,0,68,.5)' : 'rgba(0,229,255,.5)';
+      ctx.fillRect(0, Math.random()*H, W, 2 + Math.random()*5);
+    }
+    // jitter the text
+    const jx = Math.random() < .25 ? (Math.random()-.5)*14 : 0;
+    const jy = Math.random() < .25 ? (Math.random()-.5)*6 : 0;
+    hacked.style.transform = `translate(${jx}px, ${jy}px)`;
+    hacked.style.color = Math.floor(dt/7)%2 ? '#00ff66' : '#ff2a2a';
+  }
+
+  function frame(now){
+    const t  = Math.floor(now/1000*60);
+    const dt = Math.floor((now - tStart)/1000*60);
+    if (state === 'idle') drawIdle(); else drawHacked(t, dt);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
